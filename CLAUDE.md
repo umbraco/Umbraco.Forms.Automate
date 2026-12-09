@@ -225,11 +225,10 @@ Forms-side bug, not something this package defends against.
 
 **Branch model** (shared across all `Umbraco.*.Automate` satellites):
 - `main` = the v18 line.
-- `v19/dev` = the v19 line while CMS 19 is in pre-release (CMS 19.0.0-rc1, `version.json` `19.0.0-rc1`).
-  Long-lived like `main` and `support/17.x`: pushes to it build but never publish. Each pre-release
-  (`19.0.0-rc1`, `-rc2`, ...) is cut from `v19/dev` as `release/YYYY.MM.N`, published from that branch to
-  MyGet and NuGet.org, then merged back into `v19/dev`. When CMS 19, Automate 19 and Forms 19 are all stable the package drops the `-rc` label
-  and releases as `19.0.0`. At v19 GA, `main` is expected to become the v19 line (not decided yet).
+- `v19/dev` = the v19 line (CMS 19.0.0, `version.json` `19.0.0`). Long-lived like `main` and
+  `support/17.x`: pushes to it build but never publish. Each release, starting with the stable `19.0.0`, is
+  cut from `v19/dev` as `release/YYYY.MM.N`, published from that branch to MyGet and NuGet.org, then merged
+  back into `v19/dev`. `main` is expected to become the v19 line (not decided yet).
 - `support/17.x` = previous CMS major line (v17), checked out as a persistent git worktree at
   `.claude/worktrees/support-17.x`.
 - Releases are cut as `release/YYYY.MM.N` branches, where `N` is a single counter shared across **all**
@@ -256,7 +255,7 @@ another branch without uploading.
 **Publishing** happens on `release/*` and `hotfix/*` builds only: `Prerelease` pushes the package to the
 MyGet pre-releases feed, then `Release` pushes it to NuGet.org after someone approves "Wait for manual
 approval" in the run (no `release_environment` is set, so the approval is a manual-validation task in
-the run). A v19 `-rcN` takes the same path, so it lands on both feeds. Every other branch skips both —
+the run). A v19 release takes the same path, so it lands on both feeds. Every other branch skips both —
 `main` is a public release in `version.json` too, so `azure-pipelines.yml` gates them by branch rather than
 leaving the template's `auto`. That includes `v19/dev`: it builds but never publishes. The queue-time
 **Prerelease to MyGet** / **Release to NuGet.org** parameters override this (e.g. `nightly` pushes a
@@ -267,30 +266,34 @@ GitHub Release; `/post-release-cleanup` does.
 summary for exact commands:
 - `.claude/skills/release-management/SKILL.md` — cuts a `release/YYYY.MM.N` branch from `main`,
   `support/17.x` or `v19/dev`, bumps `Directory.Packages.props`'s `Umbraco.Automate*` ranges and
-  `version.json` to the target major's stable floor (`[X.0.0, X.999.999)`). For a v19 pre-release it cuts
-  from `v19/dev`, keeps the Automate range on a pre-release floor that exists on nuget.org and
-  `version.json` on a not-yet-published `-rcN` version. It leaves the `Umbraco.Forms.Core` range alone.
+  `version.json` to the target major's stable floor (`[X.0.0, X.999.999)`). For v19 it cuts from `v19/dev`,
+  which already holds the stable values, so the release commit is empty (`--allow-empty`). It keeps a
+  pre-release path (`-rcN`) for a future major. It leaves the `Umbraco.Forms.Core` range alone.
 - `.claude/skills/post-release-cleanup/SKILL.md` — run only after the release build has published to
-  MyGet and NuGet.org; merges `--no-ff` back into the release's own line (`v19/dev` for a v19 pre-release,
-  never `main`), tags `release-<version>` (e.g. `release-19.0.0-rc1`), creates a GitHub Release via
+  MyGet and NuGet.org. For 19.0.0 that means waiting for the NuGet.org push (it waits for CMS, Forms and
+  Automate 19.0.0 on nuget.org) and keeping the release branch until then: a later pack from the tag would
+  be a non-public version. If the 3-day approval times out, re-queue the release branch with Prerelease
+  to MyGet = `skip` and Release to NuGet.org = `public`. Merges `--no-ff` back into the release's own line (`v19/dev` for v19, never
+  `main`), tags `release-<version>` (e.g. `release-19.0.0`), creates a GitHub Release via
   `gh release create <tag> --target <branch> --generate-notes` (plus `--prerelease` for an `-rcN`, and
-  `--latest=false` for a release off `support/17.x`), bumps `version.json` on the target branch (patch
-  bump after a stable release; `19.0.0-rc1` → `19.0.0-rc2` after a pre-release, or `19.0.0` once CMS 19, Automate 19 and Forms 19 are
-  all stable), and deletes the release branch (local + remote). Never delete `v19/dev`.
-  `v19/dev` isn't in `publicReleaseRefSpec`, so its builds pack as `19.0.0--rc2.preview.<height>.g<sha>`
-  (format from Umbraco.GitVersioning.Extensions; read `PackageVersion`, not NBGV's
-  `NuGetPackageVersion`). That sorts below every shipped `-rcN`, including the previous one, and doesn't
-  satisfy a `[19.0.0-rc1, …)` floor. A `release/*` build packs the bare `version.json` version.
+  the stable `19.0.0` is marked Latest; `--latest=false` for releases off `main` and `support/17.x`), bumps `version.json` on the target branch (patch
+  bump after a stable release, e.g. `19.0.0` → `19.0.1`), and deletes the release branch (local + remote).
+  Never delete `v19/dev`. `v19/dev` isn't in `publicReleaseRefSpec`, so its builds pack as a
+  `--preview.*` version (read `PackageVersion`, not NBGV's `NuGetPackageVersion`). A `release/*` build packs
+  the bare `version.json` version.
 
 **Package versioning mechanics:** on `v19/dev`, `Directory.Packages.props` pins `Umbraco.Automate.Core`/
-`.Testing` and `Umbraco.Forms.Core` to `[19.0.0-rc1, 19.999.999)`. At v19 GA (CMS 19, Automate 19 and Forms 19 all stable on nuget.org)
-the Automate floors move to the stable `[19.0.0, 19.999.999)`, with the `Umbraco.Forms.Core` floor, `version.json` and the demo's `Umbraco.Cms`, `Umbraco.Forms` and Clean pins. NuGet resolves a range to its floor, so the range pulls the floor
+`.Testing` and `Umbraco.Forms.Core` to the stable `[19.0.0, 19.999.999)`, and `version.json` is `19.0.0`.
+NuGet resolves a range to its floor, so the range pulls the floor
 version rather than a nightly (a floating `X.0.0-*` would resolve to the highest prerelease, which is why
 release-management writes an explicit range). `Umbraco.Forms.Core` is the product package: its range is
 managed by hand and release-management doesn't touch it.
 
-**NuGet sources** (`nuget.config`) on `v19/dev`: nuget.org only, mapping `*` to it. The CMS, Forms and
-Automate 19 RCs are on nuget.org, so there's no MyGet source. The `<clear />` at the top of
+**NuGet sources** (`nuget.config`) on `v19/dev`: nuget.org, plus a temporary `Umbraco Prereleases` (MyGet)
+source marked `TODO(stopgap)`. The CMS, Forms and Automate 19.0.0 packages are on MyGet only until they
+reach nuget.org, so `Umbraco.Cms*`, `Umbraco.Forms*`, `Umbraco.Automate*`, `Umbraco.Licenses` and
+`Umbraco.Analytics.UI` map to MyGet. Once all three are on nuget.org, remove the MyGet source and its
+mapping, leaving nuget.org only. The `<clear />` at the top of
 `<packageSourceMapping>` stops NuGet merging mappings from a parent config, such as another line's checkout
 holding this worktree under `.claude/worktrees`. `main` and `support/17.x` keep their own `nuget.config`,
 so check the file on the branch you're on.
@@ -324,8 +327,8 @@ so check the file on the branch you're on.
 - The demo site (`demo/`) deliberately opts *out* of central package management
   (`demo/Directory.Packages.props: ManagePackageVersionsCentrally=false`) and disables package validation
   (`demo/Directory.Build.props: EnablePackageValidation=false`) — its own `.csproj` pins concrete versions
-  directly, including `Umbraco.Cms` `19.0.0-rc1`, `Umbraco.Forms` `19.0.0-rc1`, `Clean` `19.0.0-rc01` and
-  `Umbraco.Automate` as the range `[19.0.0-rc1, 19.999.999)` on `v19/dev` (`main` floats `18.0.0-*`). It is a
+  directly, including `Umbraco.Cms` `19.0.0`, `Umbraco.Forms` `19.0.0`, `Clean` `19.0.0-rc04` and
+  `Umbraco.Automate` as the range `[19.0.0, 19.999.999)` on `v19/dev` (`main` floats `18.0.0-*`). It is a
   range, not a floating nightly: the range resolves to the floor, which keeps release builds reproducible.
   Every demo build rewrites the tracked `appsettings-schema.json`, `appsettings-schema.Umbraco.Cms.json`,
   `appsettings-schema.Umbraco.Forms.json`, `appsettings-schema.Umbraco.Licenses.json` and
