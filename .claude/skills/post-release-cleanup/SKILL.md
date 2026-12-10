@@ -1,6 +1,6 @@
 ---
 name: post-release-cleanup
-description: Merges a released release/* branch back into its line (main, support/17.x, or v19/dev), tags the merge commit, creates the GitHub Release (marked pre-release for an -rcN version), bumps version.json for the next cycle, and deletes the release branch. Use after the release build has published the package to MyGet and NuGet.org (for 19.0.0, wait for the NuGet.org push).
+description: Merges a released release/* branch back into its line (main, support/17.x, or v19/dev), tags the merge commit, creates the GitHub Release (marked pre-release for an -rcN version), bumps version.json for the next cycle, and deletes the release branch. Use after the release build has published the package to MyGet and NuGet.org (wait for the NuGet.org push).
 allowed-tools: Bash, Read, Edit, AskUserQuestion
 ---
 
@@ -11,15 +11,15 @@ Run this **after** the release branch's CI build has published the package: its 
 the point where a version is actually shipped, so tagging and creating the GitHub Release happen here,
 not on branch push.
 
-**For 19.0.0, wait for NuGet.org.** The MyGet push comes first and the NuGet.org push may be days later
-(it waits for Umbraco CMS, Forms and Automate 19.0.0 to be on nuget.org). Keep the release branch until
+**Wait for NuGet.org.** The MyGet push comes first and the NuGet.org push waits for a manual approval,
+which may take days. Keep the release branch until
 then: a later pack from the tag would be a non-public version (tags aren't in `publicReleaseRefSpec`),
 so the NuGet.org push needs the branch. Run this skill once that push is done.
 
 ## Workflow
 
 1. **Confirm the release actually shipped.** Ask the user (AskUserQuestion) to confirm the release
-   branch's build published to MyGet and NuGet.org (Prerelease and Release stages green; for 19.0.0 the
+   branch's build published to MyGet and NuGet.org (Prerelease and Release stages green; the
    NuGet.org push must be done). If not confirmed, stop — do not tag or merge an unpublished release.
 
 2. **Identify the release branch and its target:**

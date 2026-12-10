@@ -270,9 +270,8 @@ summary for exact commands:
   which already holds the stable values, so the release commit is empty (`--allow-empty`). It keeps a
   pre-release path (`-rcN`) for a future major. It leaves the `Umbraco.Forms.Core` range alone.
 - `.claude/skills/post-release-cleanup/SKILL.md` — run only after the release build has published to
-  MyGet and NuGet.org. For 19.0.0 that means waiting for the NuGet.org push (it waits for CMS, Forms and
-  Automate 19.0.0 on nuget.org) and keeping the release branch until then: a later pack from the tag would
-  be a non-public version. If the 3-day approval times out, re-queue the release branch with Prerelease
+  MyGet and NuGet.org. Wait for the NuGet.org push and keep the release branch until then: a later pack
+  from the tag would be a non-public version. If the 3-day approval times out, re-queue the release branch with Prerelease
   to MyGet = `skip` and Release to NuGet.org = `public`. Merges `--no-ff` back into the release's own line (`v19/dev` for v19, never
   `main`), tags `release-<version>` (e.g. `release-19.0.0`), creates a GitHub Release via
   `gh release create <tag> --target <branch> --generate-notes` (plus `--prerelease` for an `-rcN`, and
@@ -289,11 +288,8 @@ version rather than a nightly (a floating `X.0.0-*` would resolve to the highest
 release-management writes an explicit range). `Umbraco.Forms.Core` is the product package: its range is
 managed by hand and release-management doesn't touch it.
 
-**NuGet sources** (`nuget.config`) on `v19/dev`: nuget.org, plus a temporary `Umbraco Prereleases` (MyGet)
-source marked `TODO(stopgap)`. The CMS, Forms and Automate 19.0.0 packages are on MyGet only until they
-reach nuget.org, so `Umbraco.Cms*`, `Umbraco.Forms*`, `Umbraco.Automate*`, `Umbraco.Licenses` and
-`Umbraco.Analytics.UI` map to MyGet. Once all three are on nuget.org, remove the MyGet source and its
-mapping, leaving nuget.org only. The `<clear />` at the top of
+**NuGet sources** (`nuget.config`) on `v19/dev`: nuget.org only. The CMS, Forms and Automate 19.0.0
+packages are all on nuget.org, so the temporary MyGet source is gone. The `<clear />` at the top of
 `<packageSourceMapping>` stops NuGet merging mappings from a parent config, such as another line's checkout
 holding this worktree under `.claude/worktrees`. `main` and `support/17.x` keep their own `nuget.config`,
 so check the file on the branch you're on.

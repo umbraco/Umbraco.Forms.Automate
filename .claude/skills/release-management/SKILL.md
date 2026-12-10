@@ -79,7 +79,7 @@ not a separate counter per line.
      it to NuGet.org
    - Approve "Wait for manual approval" in the run's Release stage to push to NuGet.org
    - Once both publish stages are green, run /post-release-cleanup to merge back, tag, and create the GitHub Release
-     (for v19.0.0, only after the NuGet.org push: see "Releasing v19")
+     (only after the NuGet.org push: see "Releasing v19")
    ```
 
 ## Releasing v19
@@ -92,22 +92,21 @@ so steps 6 and 7 change nothing. Follow steps 1-9 with `X` = 19, and commit with
 `--allow-empty` the commit fails, the release branch has no commit of its own, `/post-release-cleanup`'s
 merge says "Already up to date", and there is no merge commit to tag or for step 3's monthly counter scan.
 Check that the `version.json` version isn't already published on either feed first. Restore comes from the repo's
-`nuget.config`, which may still carry a temporary MyGet source marked `TODO(stopgap)`: a stable package
-doesn't depend on it once the 19.0.0 packages are on nuget.org.
+`nuget.config`, which lists nuget.org only.
 
-**Release to MyGet now, NuGet.org later (decision 09-12-2026).** Push 19.0.0 to MyGet as soon as it is
-ready. Do not approve "Wait for manual approval" (the NuGet.org push) until `Umbraco.Cms`, `Umbraco.Forms`
-and `Umbraco.Automate` 19.0.0 are all listed on nuget.org. Until then a plain `dotnet add package
-Umbraco.Forms.Automate` fails with NU1102 for consumers.
+**Release to MyGet first, then NuGet.org (decision 09-12-2026).** Push to MyGet as soon as the release is
+ready. Approve "Wait for manual approval" (the NuGet.org push) only once the `Umbraco.Cms`, `Umbraco.Forms`
+and `Umbraco.Automate` versions this package needs are all listed on nuget.org. Until then a plain
+`dotnet add package Umbraco.Forms.Automate` fails with NU1102 for consumers. For 19.0.0 they are listed (checked 10-12-2026).
 
 The approval job times out after 3 days (`timeoutInMinutes: 4320`, `onTimeout: 'reject'`, in
 Umbraco.Build `devops/stages/release.yml`), which rejects the Release stage. If that happens, or you
-reject it, don't re-queue with the defaults: that pushes 19.0.0 to MyGet a second time. Queue a new run
+reject it, don't re-queue with the defaults: that pushes the version to MyGet a second time. Queue a new run
 on the same `release/YYYY.MM.N` branch with **Prerelease to MyGet** = `skip` and **Release to NuGet.org**
 = `public` (parameters `prerelease` and `release` in `azure-pipelines.yml`), then approve once the three
 packages are on nuget.org.
 
-**Cleanup waits.** Keep the `release/YYYY.MM.N` branch until 19.0.0 is on NuGet.org, and run
+**Cleanup waits.** Keep the `release/YYYY.MM.N` branch until the version is on NuGet.org, and run
 `/post-release-cleanup` only then. A later pack from the tag would be a non-public version (tags aren't in
 `publicReleaseRefSpec`), so the release branch is what the NuGet.org push needs.
 
