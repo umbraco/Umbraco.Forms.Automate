@@ -62,23 +62,21 @@ so the NuGet.org push needs the branch. Run this skill once that push is done.
    ```bash
    gh release create release-<version> --target v19/dev --generate-notes
    ```
-   Decision 09-12-2026: the stable `19.0.0` release is marked Latest (the example above, no extra
-   flag). A `support/17.x` (v17) release always adds `--latest=false`, and a `main` (v18) release adds it
+   Decision 09-12-2026: the stable `19.0.0` release is marked Latest (no `--latest` flag; it also
+   takes `--notes-file`, see below). A `support/17.x` (v17) release always adds `--latest=false`, and a `main` (v18) release adds it
    once 19.0.0 is released (`--target main` or `--target support/17.x`): GitHub marks a new release as
    Latest by default, so without it they would displace a higher version as the repo's Latest release. For a pre-release (a version with a suffix such as `-rc1`) target the line and add
    `--prerelease`; GitHub never marks a pre-release as Latest:
    ```bash
-   gh release create release-19.0.0-rc1 --target v19/dev --prerelease --generate-notes
+   gh release create release-19.0.0-rc1 --target v19/dev --prerelease --generate-notes --notes-file notes.md
    ```
    Always pass `--generate-notes` (GitHub's auto-generated summary of merged PRs since the previous
    release). For a v19 pre-release or the first stable `19.0.0`, also pass `--notes-file` with a short
    intro and a `## Breaking changes` section copied from "Breaking changes for consumers" in
    `docs/upgrades/v19.md`; gh puts the `--notes-file` text above the generated notes. For a
    pre-release the intro says to install with `dotnet add package Umbraco.Forms.Automate --prerelease`; for
-   the stable `19.0.0` it says `dotnet add package Umbraco.Forms.Automate`:
-   ```bash
-   gh release create release-19.0.0-rc1 --target v19/dev --prerelease --generate-notes --notes-file notes.md
-   ```
+   the stable `19.0.0` it says `dotnet add package Umbraco.Forms.Automate`. Write `notes.md` first; the
+   pre-release example above shows the full command, and the stable `19.0.0` drops `--prerelease`.
    Patch and minor releases on v18 and v17 stay generated-only. Never add `--prerelease` to a stable release.
 
 8. **Push the merge commit:**
@@ -117,7 +115,7 @@ so the NuGet.org push needs the branch. Run this skill once that push is done.
     ```
     ✓ Merged release/2026.07.3 into main
     ✓ Tagged release-18.0.0 and pushed
-    ✓ Created GitHub Release release-18.0.0 (auto-generated notes; --prerelease for an -rcN)
+    ✓ Created GitHub Release release-18.0.0 (generated notes; plus --notes-file for a v19 -rcN or 19.0.0 and --prerelease for an -rcN)
     ✓ Bumped main to 18.0.1 for next-cycle nightlies
     ✓ Deleted release/2026.07.3 (local + remote)
     ```

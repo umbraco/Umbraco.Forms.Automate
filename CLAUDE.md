@@ -275,7 +275,7 @@ summary for exact commands:
   to MyGet = `skip` and Release to NuGet.org = `public`. Merges `--no-ff` back into the release's own line (`v19/dev` for v19, never
   `main`), tags `release-<version>` (e.g. `release-19.0.0`), creates a GitHub Release via
   `gh release create <tag> --target <branch> --generate-notes` (plus `--prerelease` for an `-rcN`, and
-  the stable `19.0.0` is marked Latest; `--latest=false` for releases off `main` and `support/17.x`), bumps `version.json` on the target branch (patch
+  the stable `19.0.0` is marked Latest; `--latest=false` for releases off `support/17.x`, and off `main` once 19.0.0 is out), bumps `version.json` on the target branch (patch
   bump after a stable release, e.g. `19.0.0` → `19.0.1`), and deletes the release branch (local + remote).
   Never delete `v19/dev`. `v19/dev` isn't in `publicReleaseRefSpec`, so its builds pack as a
   `--preview.*` version (read `PackageVersion`, not NBGV's `NuGetPackageVersion`). A `release/*` build packs
@@ -289,7 +289,7 @@ release-management writes an explicit range). `Umbraco.Forms.Core` is the produc
 managed by hand and release-management doesn't touch it.
 
 **NuGet sources** (`nuget.config`) on `v19/dev`: nuget.org only. The CMS, Forms and Automate 19.0.0
-packages are all on nuget.org, so the temporary MyGet source is gone. The `<clear />` at the top of
+packages are all on nuget.org. The `<clear />` at the top of
 `<packageSourceMapping>` stops NuGet merging mappings from a parent config, such as another line's checkout
 holding this worktree under `.claude/worktrees`. `main` and `support/17.x` keep their own `nuget.config`,
 so check the file on the branch you're on.
