@@ -289,7 +289,7 @@ summary for exact commands:
   from the tag would be a non-public version. If the 3-day approval times out, re-queue the release branch with Prerelease
   to MyGet = `skip` and Release to NuGet.org = `public`. Merges `--no-ff` back into the release's own line (`main` for v19,
   `support/18.x` for v18, `support/17.x` for v17), tags `release-<version>` (e.g. `release-19.0.0`), creates a
-  GitHub Release via `gh release create <tag> --target <branch> --generate-notes` (plus `--prerelease` for
+  GitHub Release via `gh release create <tag> --title "<version>" --target <branch> --generate-notes` (plus `--prerelease` for
   an `-rcN`; `main` releases are Latest, `support/18.x` and `support/17.x` releases always pass
   `--latest=false`), bumps `version.json` on the target branch (patch
   bump after a stable release, e.g. `19.0.0` → `19.0.1`), and deletes the release branch (local + remote).
