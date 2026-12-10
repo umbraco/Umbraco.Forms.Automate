@@ -76,11 +76,18 @@ Both triggers subscribe to Umbraco Forms' own CMS notifications
   output shape, which is alias-keyed), builds a `Record`/`RecordField` graph, and calls
   `IRecordService.SubmitAsync`. All failure paths return `ActionResult.Failed(..., StepRunErrorCategory.Validation)` — there is no "system/unexpected error" category used here; malformed input,
   missing form, and bad JSON are all treated as user/config errors, not runtime failures.
-- `ExportEntriesAction` (`Actions/ExportEntriesAction.cs`) — reads via `IRecordReaderService`
-  (`GetRecordsFromForm` or `GetApprovedRecordsFromForm` depending on the `ApprovedOnly` toggle), clamps
-  `PageSize` to `[1, 500]` (`Actions/ExportEntriesAction.cs:44`), and hand-builds a `JsonArray` by parsing
-  each record's own `GenerateRecordDataAsJson()` output rather than deserializing-then-reserializing —
-  intentional to avoid an unnecessary round-trip (see the comment at `Actions/ExportEntriesAction.cs:50-51`).
+- `ExportEntriesAction` (`Actions/ExportEntriesAction.cs`) — reads from the database, not the search index
+  (the index lags a just-submitted entry). `ReadRecords` calls `IFormRecordSearcher.QueryDataBase` with
+  `Take = PageSize` (clamped to `[1, 500]`, `:116`), newest first, `States = [Approved]` when `ApprovedOnly`
+  is set, and an explicit `StartDate` of 1900-01-01 (the searcher swaps a default date for "the last 2000
+  days", which would drop older entries). That gives the entry ids and the total count; the `Record`s
+  come from `IRecordStorage.GetRecords` and are re-ordered to the searcher's order, because storage does not
+  keep it. It hand-builds a `JsonArray` by parsing each record's own `GenerateRecordDataAsJson()` output
+  rather than deserializing-then-reserializing. Like Forms core's export, it keeps only the form's current
+  fields and, unless the run's backoffice user has sensitive-data access (no user = no access), replaces
+  sensitive field values with the localized "sensitive value" text and sets `memberKey` to `null`.
+  `IRecordReaderService` is an optional last constructor parameter that is not used; it only keeps the
+  `[Obsolete]` constructor resolvable and goes with that constructor in v21.0.0.
 - `DeleteEntryAction` (`Actions/DeleteEntryAction.cs`) — deletes one entry. A blank form or entry setting
   falls back to the trigger's `formId` / `recordUniqueId` bindings. It checks permission before looking
   anything up, so a refused account can't probe for forms or entries: `IFormsSecurity.CanCurrentUserDeleteEntries`
@@ -346,10 +353,11 @@ source mapping restricting `Umbraco*` packages to the Umbraco feeds specifically
   Automate's own flow-run engine. There is nothing in this repo that polls, schedules, or runs
   independently — all execution is driven by the host (Forms notifications or Automate flow runs).
 - **Integration surface with Umbraco Forms** is exactly these Forms services: `IFormService` (form definitions —
-  used by `FormFieldResolver`, `SubmitFormAction` and `DeleteEntryAction`), `IRecordService` (write path —
-  `SubmitFormAction` and `DeleteEntryAction`), `IRecordReaderService` (read path — `ExportEntriesAction`),
-  `IRecordStorage` (single-entry lookup by unique id, which `IRecordService` has no method for —
-  `DeleteEntryAction`) and `IFormsSecurity` (permission checks — `DeleteEntryAction`). If Forms' SDK adds a
+  used by `FormFieldResolver`, `SubmitFormAction`, `ExportEntriesAction` and `DeleteEntryAction`),
+  `IRecordService` (write path — `SubmitFormAction` and `DeleteEntryAction`), `IFormRecordSearcher` plus
+  `IRecordStorage` (read path — `ExportEntriesAction`; `DeleteEntryAction` uses `IRecordStorage` alone for its
+  single-entry lookup by unique id, which `IRecordService` has no method for), and `IFormsSecurity`
+  (permission checks — `DeleteEntryAction`). If Forms' SDK adds a
   new capability you need, check whether it belongs on one of these existing services before reaching for a
   new one — the package currently keeps its Forms dependency surface intentionally narrow.
 - **Known limitation, not a bug**: the binding-expression picker cannot show field suggestions for "all
