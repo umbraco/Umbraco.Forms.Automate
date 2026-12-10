@@ -47,8 +47,10 @@ not on branch push.
 
 7. **Create the GitHub Release:**
    ```bash
-   gh release create release-<version> --target support/17.x --latest=false --generate-notes
+   gh release create release-<version> --title "<version>" --target support/17.x --latest=false --generate-notes
    ```
+   Always pass `--title "<version>"`: the release title is the bare version (`17.0.5`), not the tag
+   name (`release-17.0.5`), and `gh` defaults the title to the tag.
    Decision 10-12-2026: releases off `support/17.x` always add `--latest=false` (`--target support/17.x`), so they never displace v19 as the repo's Latest release. Use `--generate-notes` — GitHub's auto-generated
    summary of merged PRs since the previous release. Do not hand-write release notes.
 
