@@ -73,7 +73,8 @@ so the NuGet.org push needs the branch. Run this skill once that push is done.
    Always pass `--generate-notes` (GitHub's auto-generated summary of merged PRs since the previous
    release). For a v19 pre-release or the first stable `19.0.0`, also pass `--notes-file` with a short
    intro and a `## Breaking changes` section copied from "Breaking changes for consumers" in
-   `docs/upgrades/v19.md`; gh puts the `--notes-file` text above the generated notes. For a
+   the major's upgrade plan (`docs/upgrades/v<major>.md`, moved to `docs/archive/upgrades/` after its
+   `X.0.0` release; v19's is `docs/archive/upgrades/v19.md`); gh puts the `--notes-file` text above the generated notes. For a
    pre-release the intro says to install with `dotnet add package Umbraco.Forms.Automate --prerelease`; for
    the stable `19.0.0` it says `dotnet add package Umbraco.Forms.Automate`. Write `notes.md` first; the
    pre-release example above shows the full command, and the stable `19.0.0` drops `--prerelease`.
