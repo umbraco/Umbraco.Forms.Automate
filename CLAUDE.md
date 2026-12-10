@@ -295,9 +295,10 @@ source mapping restricting `Umbraco*` packages to the Umbraco feeds specifically
   directly, including a **floating prerelease** `Umbraco.Automate` (`18.0.0-*`), unlike the root
   `Directory.Packages.props`'s stable-range approach used for the shipped package. This is intentional: the
   demo needs to run against whatever the latest Automate nightly is, not a pinned release range. Building
-  the demo site can regenerate an untracked `appsettings-schema*.json` file
-  (`demo/Umbraco.Forms.Automate.DemoSite/appsettings-schema*.json`) — leave it uncommitted if you notice it
-  dirty in `git status`.
+  the demo site regenerates the `appsettings-schema*.json` and `umbraco-package-schema.json` files in
+  `demo/Umbraco.Forms.Automate.DemoSite/`. They are gitignored and untracked, as in the CMS template, so a
+  build leaves `git status` clean. Clean's `wwwroot/assets/js/scripts.js` is also rewritten on build; it is
+  committed at the installed Clean version (`8.0.2`), so commit it again after a Clean bump.
 
 ## Agentic Workflow
 
