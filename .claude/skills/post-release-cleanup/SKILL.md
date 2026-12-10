@@ -1,6 +1,6 @@
 ---
 name: post-release-cleanup
-description: Merges a released release/* branch back into main or support/17.x, tags the merge commit, creates the GitHub Release, bumps version.json for next-cycle nightlies, and deletes the release branch. Use after the release build has published the package to MyGet and NuGet.org.
+description: Merges a released release/* branch back into its line (`support/17.x`), tags the merge commit, creates the GitHub Release, bumps version.json for next-cycle nightlies, and deletes the release branch. Use after the release build has published the package to MyGet and NuGet.org.
 allowed-tools: Bash, Read, Edit, AskUserQuestion
 ---
 
@@ -18,10 +18,9 @@ not on branch push.
    confirmed, stop — do not tag or merge an unpublished release.
 
 2. **Identify the release branch and its target:**
-   - `release/*` branches cut from `main` merge back into `main` (v18)
    - `release/*` branches cut from `support/17.x` merge back into `support/17.x` (v17)
 
-   If ambiguous, ask the user.
+   This copy handles only `support/17.x`. A v19 release is cleaned up from `main`'s own checkout, and a v18 release from the `support/18.x` checkout. If the release branch was cut from another line, stop and ask the user.
 
 3. **Fetch latest state:**
    ```bash
@@ -30,39 +29,39 @@ not on branch push.
 
 4. **Merge the release branch into its target:**
    ```bash
-   git checkout main                  # or support/17.x
-   git pull origin main                # or support/17.x
-   git merge --no-ff origin/release/<name> -m "Merge release/<name> into main"
+   git checkout support/17.x
+   git pull origin support/17.x
+   git merge --no-ff origin/release/<name> -m "Merge release/<name> into <target>"   # <target> = the branch checked out above
    ```
 
 5. **Read the shipped version** from `version.json` on the merge commit (this is the stable version set
-   by `/release-management`, e.g. `18.0.0`).
+   by `/release-management`, e.g. `17.0.0`).
 
 6. **Tag the merge commit and push the tag:**
    ```bash
    git tag release-<version>
    git push origin release-<version>
    ```
-   Tag naming is `release-<version>` (e.g. `release-18.0.0`, `release-17.0.0`) — matches the existing
+   Tag naming is `release-<version>` (e.g. `release-17.0.0`, `release-17.0.1`) — matches the existing
    tag convention in this repo.
 
 7. **Create the GitHub Release:**
    ```bash
-   gh release create release-<version> --target main --generate-notes
+   gh release create release-<version> --target support/17.x --latest=false --generate-notes
    ```
-   (`--target support/17.x` for a v17 release.) Use `--generate-notes` — GitHub's auto-generated
+   Decision 10-12-2026: releases off `support/17.x` always add `--latest=false` (`--target support/17.x`), so they never displace v19 as the repo's Latest release. Use `--generate-notes` — GitHub's auto-generated
    summary of merged PRs since the previous release. Do not hand-write release notes.
 
 8. **Push the merge commit:**
    ```bash
-   git push origin main               # or support/17.x
+   git push origin support/17.x
    ```
 
 9. **Patch-bump `version.json` on the target branch** so nightly `--preview.*` builds sort above the
-   just-shipped stable version (e.g. `18.0.0` → `18.0.1`). Commit as:
+   just-shipped stable version (e.g. `17.0.4` → `17.0.5`). Commit as:
    ```bash
    git commit -am "chore(release): Bump <branch> to <new-version> after <release-branch-name> release"
-   git push origin main                # or support/17.x
+   git push origin support/17.x
    ```
 
 10. **Delete the release branch, local and remote:**
@@ -73,10 +72,10 @@ not on branch push.
 
 11. **Report summary:**
     ```
-    ✓ Merged release/2026.07.3 into main
-    ✓ Tagged release-18.0.0 and pushed
-    ✓ Created GitHub Release release-18.0.0 (auto-generated notes)
-    ✓ Bumped main to 18.0.1 for next-cycle nightlies
+    ✓ Merged release/2026.07.3 into support/17.x
+    ✓ Tagged release-17.0.4 and pushed
+    ✓ Created GitHub Release release-17.0.4 (auto-generated notes)
+    ✓ Bumped support/17.x to 17.0.5 for next-cycle nightlies
     ✓ Deleted release/2026.07.3 (local + remote)
     ```
 
