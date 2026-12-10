@@ -60,15 +60,17 @@ so the NuGet.org push needs the branch. Run this skill once that push is done.
 
 7. **Create the GitHub Release:**
    ```bash
-   gh release create release-<version> --target main --generate-notes
+   gh release create release-<version> --title "<version>" --target main --generate-notes
    ```
+   Always pass `--title "<version>"`: the release title is the bare version (`19.0.1`), not the tag
+   name (`release-19.0.1`), and `gh` defaults the title to the tag.
    Decision 10-12-2026: releases off `main` (v19) are marked Latest (no `--latest` flag; `19.0.0` also
    takes `--notes-file`, see below). Releases off `support/18.x` (v18) and `support/17.x` (v17) always add
    `--latest=false` (`--target support/18.x` or `--target support/17.x`): GitHub marks a new release as
    Latest by default, so without it they would displace v19 as the repo's Latest release. For a pre-release (a version with a suffix such as `-rc1`) target the line and add
    `--prerelease`; GitHub never marks a pre-release as Latest:
    ```bash
-   gh release create release-19.0.0-rc1 --target main --prerelease --generate-notes --notes-file notes.md
+   gh release create release-19.0.0-rc1 --title "19.0.0-rc1" --target main --prerelease --generate-notes --notes-file notes.md
    ```
    Always pass `--generate-notes` (GitHub's auto-generated summary of merged PRs since the previous
    release). For a v19 pre-release or the first stable `19.0.0`, also pass `--notes-file` with a short
