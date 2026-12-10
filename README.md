@@ -66,7 +66,12 @@ Deleting an entry can't be undone, so Delete Form Entry applies the same Forms p
 - the Forms **Delete entries** permission, and
 - access to the form the entry belongs to.
 
-Forms grants **Delete entries** to no one by default — not even administrators — so give it to the service account (or its user group) explicitly. If any of these is missing, the step fails with an authorisation error and nothing is deleted.
+A new service account has no Forms security record, and Forms then denies **Delete entries**, even to an administrator. What to do depends on how Forms manages security:
+
+- **Per-user security (the default):** open the service account under **Forms › Security**. Opening it saves its record, and for an administrator **Delete entries** is on. For any other account, turn **Delete entries** on.
+- **User-group security (`ManageSecurityWithUserGroups`):** turn **Delete entries** on for one of the account's user groups. Don't save per-user security for the account, or it stops following its groups.
+
+If any of the three is missing, the step fails with an authorisation error and nothing is deleted.
 
 A typical use is removing spam: start from **Form Submitted**, decide whether the entry is spam, then add Delete Form Entry. Leave its **Form** and **Entry ID** settings blank and it deletes the entry that started the run, whichever of the trigger's forms it came from. Pick a form and set (or bind) the entry ID to delete a different entry. The step's `deleted` output is `false` when there was no stored entry to delete (for example, the form doesn't store entries) or when one of the form's "on delete" workflows cancelled the deletion.
 
