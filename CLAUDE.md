@@ -278,7 +278,7 @@ summary for exact commands:
   target major's stable floor (`[X.0.0, X.999.999)`).
 - `.claude/skills/post-release-cleanup/SKILL.md` — run only after the release build has published to
   MyGet and NuGet.org; merges `--no-ff` back into the target branch, tags `release-<version>`, creates
-  a GitHub Release via `gh release create <tag> --target <branch> --generate-notes`, patch-bumps
+  a GitHub Release via `gh release create <tag> --title "<version>" --target <branch> --generate-notes`, patch-bumps
   `version.json` on the target branch for next-cycle nightlies, and deletes the release branch
   (local + remote). Merge-back goes to the release's own line (`support/17.x` for v17) and the
   release passes `--latest=false`.
