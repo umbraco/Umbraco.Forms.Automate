@@ -29,6 +29,7 @@ src/Umbraco.Forms.Automate/
   Actions/
     SubmitFormAction.cs + Settings/Output    umbracoForms.submitForm
     ExportEntriesAction.cs + Settings/Output umbracoForms.exportEntries
+    DeleteEntryAction.cs + Settings/Output   umbracoForms.deleteEntry
 ```
 
 ### Composition root
@@ -88,6 +89,14 @@ Both triggers subscribe to Umbraco Forms' own CMS notifications
   sensitive field values with the localized "sensitive value" text and sets `memberKey` to `null`.
   `IRecordReaderService` is an optional last constructor parameter that is not used; it only keeps the
   `[Obsolete]` constructor resolvable and goes with that constructor in v21.0.0.
+- `DeleteEntryAction` (`Actions/DeleteEntryAction.cs`) — deletes one entry. A blank form or entry setting
+  falls back to the trigger's `formId` / `recordUniqueId` bindings. It checks permission before looking
+  anything up, so a refused account can't probe for forms or entries: `IFormsSecurity.CanCurrentUserDeleteEntries`
+  then `HasAccessToForm`. Inside a run that is the workspace's service account (Automate swaps the
+  back-office identity). It reads the entry from the database with `IRecordStorage.GetRecordByUniqueId`, not
+  the search index, then calls `IRecordService.DeleteAsync`, which runs the form's "on delete" workflows.
+  `Deleted` is `false`, not a failure, when the entry is already gone or a workflow cancels the delete
+  (the action reads `record.State` back), so a re-run is safe.
 
 ### Constants and section gating
 
@@ -183,8 +192,9 @@ tests OS-agnostic (no hardcoded path separators, no OS-specific line endings ass
 
 Actions follow one convention: on any input/config problem, return
 `ActionResult.Failed(exception, StepRunErrorCategory.Validation)` rather than throwing (see
-`Actions/SubmitFormAction.cs:42-53,65-68` and `Actions/ExportEntriesAction.cs:109-114`). There is currently no
-example in this repo of `StepRunErrorCategory` values other than `Validation` — if you add an action that
+`Actions/SubmitFormAction.cs:42-53,65-68` and `Actions/ExportEntriesAction.cs:109-114`). The one other category in use is
+`StepRunErrorCategory.Authentication`: `DeleteEntryAction` returns it when the service account lacks the
+Forms "Delete entries" permission or access to the form (terminal, no retries). If you add an action that
 can fail for infrastructure reasons (e.g. Forms service unavailable) distinct from bad user input, check
 `Umbraco.Automate.Core`'s `StepRunErrorCategory` enum for the right category rather than defaulting
 everything to `Validation`.
@@ -216,6 +226,9 @@ Forms-side bug, not something this package defends against.
   PII) through Automate flow bindings/logs. `SubmitFormAction` doesn't redact or filter. `ExportEntriesAction`
   masks only the values Forms marks sensitive, as above; other fields and the IP are exported as-is. Be
   aware if you're asked to add e.g. an audit trail or wider redaction that it doesn't exist today.
+- `DeleteEntryAction` is also gated by the Forms "Delete entries" permission and form access of the
+  service account, not only `RequiredSections`. Its output (`DeleteEntryOutput`) carries only the form id,
+  entry id and a `Deleted` bool, no field values.
 - Field-value JSON in `SubmitFormAction` is deserialized with `System.Text.Json` and guarded by a
   `try/catch (JsonException)` (`Actions/SubmitFormAction.cs:56-68`) before ever touching Forms services —
   don't remove that guard when refactoring; unguarded `Deserialize` on user/binding-supplied JSON is the
@@ -360,8 +373,11 @@ so check the file on the branch you're on.
   Automate's own flow-run engine. There is nothing in this repo that polls, schedules, or runs
   independently — all execution is driven by the host (Forms notifications or Automate flow runs).
 - **Integration surface with Umbraco Forms** is exactly these Forms services: `IFormService` (form definitions —
-  used by `FormFieldResolver`, `SubmitFormAction` and `ExportEntriesAction`), `IRecordService` (write path —
-  `SubmitFormAction`), and, for `ExportEntriesAction`, `IFormRecordSearcher` plus `IRecordStorage` (read path). If Forms' SDK adds a
+  used by `FormFieldResolver`, `SubmitFormAction`, `ExportEntriesAction` and `DeleteEntryAction`),
+  `IRecordService` (write path — `SubmitFormAction` and `DeleteEntryAction`), `IFormRecordSearcher` plus
+  `IRecordStorage` (read path — `ExportEntriesAction`; `DeleteEntryAction` uses `IRecordStorage` alone for its
+  single-entry lookup by unique id, which `IRecordService` has no method for), and `IFormsSecurity`
+  (permission checks — `DeleteEntryAction`). If Forms' SDK adds a
   new capability you need, check whether it belongs on one of these existing services before reaching for a
   new one — the package currently keeps its Forms dependency surface intentionally narrow.
 - **Known limitation, not a bug**: the binding-expression picker cannot show field suggestions for "all
