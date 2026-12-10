@@ -9,7 +9,7 @@ Repo: `github.com/umbraco/Umbraco.Forms.Automate`. Azure DevOps project/pipeline
 
 ## Architecture
 
-Single small class library, `src/Umbraco.Forms.Automate/Umbraco.Forms.Automate.csproj` (targets `net10.0`,
+Single small class library, `src/Umbraco.Forms.Automate/Umbraco.Forms.Automate.csproj` (targets `net11.0`,
 set via the shared `Directory.Build.props`). Two package dependencies define the whole surface area:
 `Umbraco.Automate.Core` (the trigger/action/settings SDK) and `Umbraco.Forms.Core` (Forms' domain model
 and services). There is no web project, no controllers, no persistence layer in this repo — everything is
@@ -49,13 +49,14 @@ Both triggers inherit `DynamicFormRecordTriggerBase<TNotification>`
 Automate Core's `DynamicOutputNotificationTriggerBase<FormRecordTriggerSettings, TNotification>`. This is
 the mechanism behind the "Insert Binding Expression" picker showing `fields.<alias>` entries per form:
 
-- `FormFieldResolver.BuildOutputSchema(formIds)` (`Triggers/FormFieldResolver.cs:63-100`) builds a JSON
+- `FormFieldResolver.BuildOutputSchema(formIds)` (`Triggers/FormFieldResolver.cs:94-141`) builds a JSON
   Schema: the static `FormRecordOutput` envelope, plus — only when one or more forms are picked in the
   trigger's settings — a `fields` object unioning the picked forms' field aliases (camelCased, titled by
   the field's caption). This schema is what the flow-editor UI reads at *design time*.
-- `FormFieldResolver.ExtractFields(record)` (`Triggers/FormFieldResolver.cs:32-55`) extracts the actual
-  submitted values at *runtime*, keyed the same way. Single-valued fields yield a scalar; multi-valued
-  fields (checkboxes etc.) yield an array.
+- `FormFieldResolver.ExtractFields(record, form)` (`Triggers/FormFieldResolver.cs`) extracts the actual
+  submitted values at *runtime*, keyed the same way, omitting fields the form marks as sensitive.
+  Single-valued fields yield a scalar; multi-valued fields (checkboxes etc.) yield an array. The
+  record-only overload was removed in v19; the form is always required.
 - These two methods must stay in lock-step: the schema advertises keys, `ExtractFields` must populate the
   same keys the same way (both camelCase the alias via `JsonNamingPolicy.CamelCase` /
   `PropertyNameResolvers.CamelCase` — do not switch one without the other).
@@ -75,11 +76,18 @@ Both triggers subscribe to Umbraco Forms' own CMS notifications
   output shape, which is alias-keyed), builds a `Record`/`RecordField` graph, and calls
   `IRecordService.SubmitAsync`. All failure paths return `ActionResult.Failed(..., StepRunErrorCategory.Validation)` — there is no "system/unexpected error" category used here; malformed input,
   missing form, and bad JSON are all treated as user/config errors, not runtime failures.
-- `ExportEntriesAction` (`Actions/ExportEntriesAction.cs`) — reads via `IRecordReaderService`
-  (`GetRecordsFromForm` or `GetApprovedRecordsFromForm` depending on the `ApprovedOnly` toggle), clamps
-  `PageSize` to `[1, 500]` (`Actions/ExportEntriesAction.cs:44`), and hand-builds a `JsonArray` by parsing
-  each record's own `GenerateRecordDataAsJson()` output rather than deserializing-then-reserializing —
-  intentional to avoid an unnecessary round-trip (see the comment at `Actions/ExportEntriesAction.cs:50-51`).
+- `ExportEntriesAction` (`Actions/ExportEntriesAction.cs`) — reads from the database, not the search index
+  (the index lags a just-submitted entry). `ReadRecords` calls `IFormRecordSearcher.QueryDataBase` with
+  `Take = PageSize` (clamped to `[1, 500]`, `:116`), newest first, `States = [Approved]` when `ApprovedOnly`
+  is set, and an explicit `StartDate` of 1900-01-01 (the searcher swaps a default date for "the last 2000
+  days", which would drop older entries). That gives the entry ids and the total count; the `Record`s
+  come from `IRecordStorage.GetRecords` and are re-ordered to the searcher's order, because storage does not
+  keep it. It hand-builds a `JsonArray` by parsing each record's own `GenerateRecordDataAsJson()` output
+  rather than deserializing-then-reserializing. Like Forms core's export, it keeps only the form's current
+  fields and, unless the run's backoffice user has sensitive-data access (no user = no access), replaces
+  sensitive field values with the localized "sensitive value" text and sets `memberKey` to `null`.
+  `IRecordReaderService` is an optional last constructor parameter that is not used; it only keeps the
+  `[Obsolete]` constructor resolvable and goes with that constructor in v21.0.0.
 
 ### Constants and section gating
 
@@ -91,7 +99,7 @@ step types in this package.
 
 ## Commands
 
-All commands run from the repo root unless noted. `global.json` pins the .NET SDK to `10.0.100`
+All commands run from the repo root unless noted. `global.json` pins the .NET SDK to `11.0.100`
 (`rollForward: latestFeature`).
 
 ```bash
@@ -127,7 +135,7 @@ adds a named pipe (Windows) / Unix socket listener whose name is derived from th
 worktree folder name (`GetUniqueIdentifier()`, `Composers/NamedPipeListenerComposer.cs:100-145`), plus a
 `GET /site-address` endpoint that returns the resolved HTTPS URL as plain text. This exists so tooling can
 find/attach to a *specific* running worktree's demo instance without port-scanning — relevant because this
-repo keeps persistent worktrees under `.claude/worktrees/` (`support-17.x`, and ad-hoc feature worktrees).
+repo keeps persistent worktrees under `.claude/worktrees/` (`support-17.x`, `support-18.x`, and ad-hoc feature worktrees).
 This is dev-only infrastructure, not part of the shipped package.
 
 ## Style Guide
@@ -175,7 +183,7 @@ tests OS-agnostic (no hardcoded path separators, no OS-specific line endings ass
 
 Actions follow one convention: on any input/config problem, return
 `ActionResult.Failed(exception, StepRunErrorCategory.Validation)` rather than throwing (see
-`Actions/SubmitFormAction.cs:42-53,65-68` and `Actions/ExportEntriesAction.cs:39-42`). There is currently no
+`Actions/SubmitFormAction.cs:42-53,65-68` and `Actions/ExportEntriesAction.cs:109-114`). There is currently no
 example in this repo of `StepRunErrorCategory` values other than `Validation` — if you add an action that
 can fail for infrastructure reasons (e.g. Forms service unavailable) distinct from bad user input, check
 `Umbraco.Automate.Core`'s `StepRunErrorCategory` enum for the right category rather than defaulting
@@ -204,10 +212,10 @@ Forms-side bug, not something this package defends against.
   the access-control boundary for this package — it gates visibility in the flow editor for users without
   Forms section access, because trigger/action output surfaces PII (submitter IP, member key, raw field
   values). Any new step type touching form records must carry this attribute.
-- `SubmitFormAction.FieldValuesJson` and `ExportEntriesAction` output both move raw form data (potentially
-  PII) through Automate flow bindings/logs. This package doesn't redact or filter — that's a deliberate
-  scope boundary (Forms already governs field-level data classification), but be aware if you're asked to
-  add e.g. an audit trail or redaction feature that it doesn't exist today.
+- `SubmitFormAction.FieldValuesJson` and `ExportEntriesAction` output both move form data (potentially
+  PII) through Automate flow bindings/logs. `SubmitFormAction` doesn't redact or filter. `ExportEntriesAction`
+  masks only the values Forms marks sensitive, as above; other fields and the IP are exported as-is. Be
+  aware if you're asked to add e.g. an audit trail or wider redaction that it doesn't exist today.
 - Field-value JSON in `SubmitFormAction` is deserialized with `System.Text.Json` and guarded by a
   `try/catch (JsonException)` (`Actions/SubmitFormAction.cs:56-68`) before ever touching Forms services —
   don't remove that guard when refactoring; unguarded `Deserialize` on user/binding-supplied JSON is the
@@ -216,14 +224,20 @@ Forms-side bug, not something this package defends against.
 ## Teamwork / Workflow
 
 **Branch model** (shared across all `Umbraco.*.Automate` satellites):
-- `main` = current CMS major line (v18).
-- `support/17.x` = previous CMS major line (v17), checked out as a persistent git worktree at
+- `main` = the v19 line (CMS 19, `net11.0`, `version.json` `19.0.0`). Decision 10-12-2026: the separate
+  v19 development branch is retired.
+- `support/18.x` = previous CMS major line (v18), checked out as a persistent git worktree at
+  `.claude/worktrees/support-18.x`.
+- `support/17.x` = the v17 line, checked out as a persistent git worktree at
   `.claude/worktrees/support-17.x`.
-- Releases are cut as `release/YYYY.MM.N` branches, where `N` is a single counter shared across **both**
-  lines for the month (e.g. `release/2026.07.1` for v18 and `release/2026.07.2` for v17 in the same
-  month — not independent per-line counters).
+- Each release is cut from its own line as `release/YYYY.MM.N`, published from that branch to MyGet and
+  NuGet.org, then merged back into the same line. `N` is a single counter shared across **all** lines
+  (v19, v18, v17) for the month (e.g. `release/2026.12.1` for v19 and `release/2026.12.2` for v18 in
+  the same month — not independent per-line counters). The first v19 release, `19.0.0`, is cut from `main`.
+- GitHub "Latest" release: `main` (v19) is Latest. Releases off `support/18.x` and `support/17.x` always
+  pass `--latest=false`.
 
-**PRs**: `azure-pipelines.yml:12-16` triggers PR validation only against `main` and `dev` (there's no `dev`
+**PRs**: `azure-pipelines.yml` triggers PR validation only against `main`, `dev` and `support/*` (there's no `dev`
 branch currently checked out locally, but the trigger config includes it — likely vestigial from a shared
 template; don't be surprised if `dev` doesn't exist). Recent history shows small, single-purpose PRs
 merged via GitHub PR (`Merge pull request #9 from umbraco/feature/dynamic-form-fields`, etc.), with fix
@@ -232,8 +246,8 @@ branches following `fix/<short-description>` and backport branches following
 concrete example this pattern came from.
 
 **CI** (`azure-pipelines.yml`, which extends `devops/templates/azure-pipelines-template.yml` from the
-shared `umbraco/Umbraco.Build` repo): triggers on push to `main`, `dev`, `release/*`, `hotfix/*`,
-`feature/*`. Stages — `BuildAndPack` (restore, build with Nerdbank.GitVersioning stamping the version,
+shared `umbraco/Umbraco.Build` repo): triggers on push to `main`, `dev`, `support/*`, `release/*`,
+`hotfix/*`, `feature/*`. Stages — `BuildAndPack` (restore, build with Nerdbank.GitVersioning stamping the version,
 pack, publish the `.nupkg` + full source tree as pipeline artifacts) and `Test` (downloads the
 `build_output` artifact, runs `dotnet test`), plus `GenerateSBOM` on `release/*`/`hotfix/*` only:
 `umbraco-sbom` with a license policy check (a violation fails the run), uploaded to Dependency-Track as
@@ -241,27 +255,47 @@ pack, publish the `.nupkg` + full source tree as pipeline artifacts) and `Test` 
 another branch without uploading.
 
 **Publishing** happens on `release/*` and `hotfix/*` builds only: `Prerelease` pushes the package to the
-MyGet pre-releases feed, and `Release` pushes it to NuGet.org after someone approves "Wait for manual
-approval" in the run. Every other branch skips both — `main` is a public release in `version.json` too,
-so `azure-pipelines.yml` gates them by branch rather than leaving the template's `auto`. The queue-time
+MyGet pre-releases feed, then `Release` pushes it to NuGet.org after someone approves "Wait for manual
+approval" in the run (no `release_environment` is set, so the approval is a manual-validation task in
+the run). Every release line takes the same path, so each lands on both feeds. Every other branch skips both —
+`main` is a public release in `version.json` too, so `azure-pipelines.yml` gates them by branch rather than
+leaving the template's `auto`. That includes `main` and `support/*`: they build but never publish. The queue-time
 **Prerelease to MyGet** / **Release to NuGet.org** parameters override this (e.g. `nightly` pushes a
-`main` build to the MyGet nightly feed).
+`main` build to the MyGet nightly feed). `github_release_connection` isn't set, so the pipeline creates no
+GitHub Release; `/post-release-cleanup` does.
 
 **Release process** — two Claude Code skills automate the mechanics precisely; read them rather than this
 summary for exact commands:
-- `.claude/skills/release-management/SKILL.md` — cuts a `release/YYYY.MM.N` branch from `main` or
-  `support/17.x`, bumps `Directory.Packages.props`'s `Umbraco.Automate*` ranges and `version.json` to the
-  target major's stable floor (`[X.0.0, X.999.999)`).
+- `.claude/skills/release-management/SKILL.md` — cuts a `release/YYYY.MM.N` branch from `main` (v19),
+  `support/18.x` or `support/17.x`, bumps `Directory.Packages.props`'s `Umbraco.Automate*` ranges and
+  `version.json` to the target major's stable floor (`[X.0.0, X.999.999)`). For v19 it cuts from `main`,
+  which already holds the stable values, so the release commit is empty (`--allow-empty`). It keeps a
+  pre-release path (`-rcN`) for a future major. It leaves the `Umbraco.Forms.Core` range alone.
 - `.claude/skills/post-release-cleanup/SKILL.md` — run only after the release build has published to
-  MyGet and NuGet.org; merges `--no-ff` back into the target branch, tags `release-<version>`, creates
-  a GitHub Release via `gh release create <tag> --target <branch> --generate-notes`, patch-bumps
-  `version.json` on the target branch for next-cycle nightlies, and deletes the release branch
-  (local + remote).
+  MyGet and NuGet.org. Wait for the NuGet.org push and keep the release branch until then: a later pack
+  from the tag would be a non-public version. If the 3-day approval times out, re-queue the release branch with Prerelease
+  to MyGet = `skip` and Release to NuGet.org = `public`. Merges `--no-ff` back into the release's own line (`main` for v19,
+  `support/18.x` for v18, `support/17.x` for v17), tags `release-<version>` (e.g. `release-19.0.0`), creates a
+  GitHub Release via `gh release create <tag> --target <branch> --generate-notes` (plus `--prerelease` for
+  an `-rcN`; `main` releases are Latest, `support/18.x` and `support/17.x` releases always pass
+  `--latest=false`), bumps `version.json` on the target branch (patch
+  bump after a stable release, e.g. `19.0.0` → `19.0.1`), and deletes the release branch (local + remote).
+  Never delete `main` or a `support/*` branch. `main` is in `publicReleaseRefSpec`, so its builds pack the
+  bare `version.json` version; `support/*` isn't, so those builds pack as a `--preview.*` version (read
+  `PackageVersion`, not NBGV's `NuGetPackageVersion`). A `release/*` build packs the bare `version.json` version.
 
-`nuget.config` sources nuget.org + the Umbraco Nightly and Umbraco Prereleases MyGet feeds, with package
-source mapping restricting `Umbraco*` packages to the Umbraco feeds specifically
-(`nuget.config:9-23`) — this is how `main` normally resolves `Umbraco.Automate.Core`'s floating
-`18.0.0-*`/nightly version outside of a release branch.
+**Package versioning mechanics:** on `main`, `Directory.Packages.props` pins `Umbraco.Automate.Core`/
+`.Testing` and `Umbraco.Forms.Core` to the stable `[19.0.0, 19.999.999)`, and `version.json` is `19.0.0`.
+NuGet resolves a range to its floor, so the range pulls the floor
+version rather than a nightly (a floating `X.0.0-*` would resolve to the highest prerelease, which is why
+release-management writes an explicit range). `Umbraco.Forms.Core` is the product package: its range is
+managed by hand and release-management doesn't touch it.
+
+**NuGet sources** (`nuget.config`) on `main`: nuget.org only. The CMS, Forms and Automate 19.0.0
+packages are all on nuget.org. The `<clear />` at the top of
+`<packageSourceMapping>` stops NuGet merging mappings from a parent config, such as another line's checkout
+holding this worktree under `.claude/worktrees`. `support/18.x` and `support/17.x` keep their own `nuget.config`,
+so check the file on the branch you're on.
 
 ## Edge Cases
 
@@ -277,9 +311,9 @@ source mapping restricting `Umbraco*` packages to the Umbraco feeds specifically
   `Url`, not `URL`) or it will silently break the binding-expression picker's advertised key vs. the
   runtime payload's actual key.**
 - This fix had to be **backported** to v17 as `backport/ip-field-alias-17` (still visible as a remote
-  branch) — a reminder that CMS-version-specific behavior/bug fixes discovered on `main` (v18) generally
-  need a matching fix cherry-picked into `support/17.x`, even though the two lines otherwise diverge only
-  in dependency version ranges.
+  branch) — a reminder that CMS-version-specific behavior/bug fixes discovered on `main` (v19) generally
+  need a matching fix ported to `support/18.x` and `support/17.x` where it applies, even though the lines
+  otherwise diverge mainly in dependency version ranges (and target framework).
 - **`FormRecordTriggerSettings.FormIds` must stay a collection.** It was originally a `string`, which made
   Automate Core's `SingleValueArrayConverterFactory` throw on any selection of two or more forms — and
   because trigger settings are resolved on the dispatch path, that one automation's exception stopped
@@ -292,13 +326,13 @@ source mapping restricting `Umbraco*` packages to the Umbraco feeds specifically
 - The demo site (`demo/`) deliberately opts *out* of central package management
   (`demo/Directory.Packages.props: ManagePackageVersionsCentrally=false`) and disables package validation
   (`demo/Directory.Build.props: EnablePackageValidation=false`) — its own `.csproj` pins concrete versions
-  directly, including a **floating prerelease** `Umbraco.Automate` (`18.0.0-*`), unlike the root
-  `Directory.Packages.props`'s stable-range approach used for the shipped package. This is intentional: the
-  demo needs to run against whatever the latest Automate nightly is, not a pinned release range. Building
-  the demo site regenerates the `appsettings-schema*.json` and `umbraco-package-schema.json` files in
+  directly, including `Umbraco.Cms` `19.0.0`, `Umbraco.Forms` `19.0.0`, `Clean` `19.0.0-rc04` and
+  `Umbraco.Automate` as the range `[19.0.0, 19.999.999)` on `main` (`support/18.x` floats `18.0.0-*`). It is a
+  range, not a floating nightly: the range resolves to the floor, which keeps release builds reproducible.
+  Every demo build regenerates the `appsettings-schema*.json` and `umbraco-package-schema.json` files in
   `demo/Umbraco.Forms.Automate.DemoSite/`. They are gitignored and untracked, as in the CMS template, so a
-  build leaves `git status` clean. Clean's `wwwroot/assets/js/scripts.js` is also rewritten on build; it is
-  committed at the installed Clean version (`8.0.2`), so commit it again after a Clean bump.
+  build leaves `git status` clean. Clean's `Views/Components/Pagination/Default.cshtml` is also rewritten on
+  build; it is committed at the installed Clean version (`19.0.0-rc04`), so commit it again after a Clean bump.
 
 ## Agentic Workflow
 
@@ -311,8 +345,8 @@ source mapping restricting `Umbraco*` packages to the Umbraco feeds specifically
 - Don't add a composer registration for a new trigger/action class itself — only for genuinely new shared
   services those classes depend on (see **Architecture** → Composition root).
 - When running tests or the demo site locally, be aware of the persistent worktrees at
-  `.claude/worktrees/support-17.x` (and possibly other feature worktrees) — confirm which checkout you're
-  actually in before assuming `main`-line dependency versions apply.
+  `.claude/worktrees/support-17.x` and `.claude/worktrees/support-18.x` (and possibly other feature worktrees) — confirm which checkout you're
+  actually in before assuming `main`-line (v19) dependency versions apply.
 - Do not touch `Directory.Packages.props`'s `Umbraco.Automate*`/`Umbraco.Forms.Core` version ranges or
   `version.json` outside of the release-management skill's workflow — those are release-process state, not
   everyday dependency bumps.
@@ -325,9 +359,9 @@ source mapping restricting `Umbraco*` packages to the Umbraco feeds specifically
   `RecordApprovedNotification`, or (b) synchronously inside an `ActionBase.ExecuteAsync` call made by
   Automate's own flow-run engine. There is nothing in this repo that polls, schedules, or runs
   independently — all execution is driven by the host (Forms notifications or Automate flow runs).
-- **Integration surface with Umbraco Forms** is exactly three services: `IFormService` (form definitions —
-  used by both `FormFieldResolver` and `SubmitFormAction`), `IRecordService` (write path —
-  `SubmitFormAction`), and `IRecordReaderService` (read path — `ExportEntriesAction`). If Forms' SDK adds a
+- **Integration surface with Umbraco Forms** is exactly these Forms services: `IFormService` (form definitions —
+  used by `FormFieldResolver`, `SubmitFormAction` and `ExportEntriesAction`), `IRecordService` (write path —
+  `SubmitFormAction`), and, for `ExportEntriesAction`, `IFormRecordSearcher` plus `IRecordStorage` (read path). If Forms' SDK adds a
   new capability you need, check whether it belongs on one of these existing services before reaching for a
   new one — the package currently keeps its Forms dependency surface intentionally narrow.
 - **Known limitation, not a bug**: the binding-expression picker cannot show field suggestions for "all

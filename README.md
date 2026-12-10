@@ -28,10 +28,10 @@ No further wiring is required — triggers and actions are auto-discovered by Um
 
 ## Requirements
 
-- .NET 10.0
-- Umbraco CMS 18.x
-- Umbraco Forms 18.0+
-- Umbraco.Automate 18.0+
+- .NET 11.0
+- Umbraco CMS 19
+- Umbraco Forms 19
+- Umbraco Automate 19
 
 ## Triggers
 
@@ -61,7 +61,7 @@ Run Forms operations from an Automate flow.
 
 Reads entries from the Forms database, so an entry submitted a moment ago is included. Each entry holds only the form's current fields; fields removed from the form are not exported.
 
-This matches the Forms backoffice export from Forms 18.0.6 (earlier 18.0.x versions still include the member in their own export). For a field marked as containing sensitive data, the value is exported only when the automation's workspace service account is in the CMS *Sensitive data* user group. Otherwise the value reads `This value is hidden.` (or its translation) and `memberKey` is `null`.
+This matches the Forms backoffice export. For a field marked as containing sensitive data, the value is exported only when the automation's workspace service account is in the CMS *Sensitive data* user group. Otherwise the value reads `This value is hidden.` (or its translation) and `memberKey` is `null`.
 
 Unlike the triggers, which leave sensitive fields out entirely, this action keeps the field and hides its value. Exported values pass through Automate's own tables and logs, so add the service account to the *Sensitive data* group only when that is acceptable.
 
@@ -90,7 +90,7 @@ demo/
 
 ### NuGet feeds
 
-This project uses [central package management](https://learn.microsoft.com/en-us/nuget/consume-packages/Central-Package-Management). The `Umbraco.Automate.*` packages are sourced from the Umbraco Nightly feed via `nuget.config`.
+This project uses [central package management](https://learn.microsoft.com/en-us/nuget/consume-packages/Central-Package-Management). `nuget.config` defines the package sources.
 
 ## License
 
