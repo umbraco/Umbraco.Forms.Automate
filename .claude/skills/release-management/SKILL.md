@@ -12,21 +12,21 @@ so there is no version-bump analysis, cascade, or manifest generation to do.
 
 ## Branch model
 
-- `main` = the **v18** line (at v19 GA, `main` is expected to become the v19 line; not decided yet)
-- `v19/dev` = the **v19** line. Long-lived. Pushes to it build but don't publish. Each release
+- `main` = the **v19** line. Long-lived. Pushes to it build but don't publish. Each release
   (`19.0.0`, ...) is cut from it as a `release/*` branch.
+- `support/18.x` = the **v18** line
 - `support/17.x` = the **v17** line
 
 Releases are cut as `release/YYYY.MM.N` branches. `N` is a single counter shared across **all** lines
-in a given month (e.g. `release/2026.07.1` for v18, `release/2026.07.2` for v17 in the same month) —
+in a given month (e.g. `release/2026.12.1` for v19, `release/2026.12.2` for v18 in the same month) —
 not a separate counter per line.
 
 ## Workflow
 
 1. **Ask which line to release** using AskUserQuestion:
-   - v18 (from `main`)
+   - v19 (from `main`) — see "Releasing v19" below
+   - v18 (from `support/18.x`)
    - v17 (from `support/17.x`)
-   - v19 (from `v19/dev`) — see "Releasing v19" below
 
 2. **Fetch latest state:**
    ```bash
@@ -37,7 +37,7 @@ not a separate counter per line.
    merge-back (see `/post-release-cleanup`), so there is no live `release/*` branch or date-based tag
    to list. Instead scan merge commit messages on all lines for this month's releases:
    ```bash
-   git log origin/main origin/support/17.x origin/v19/dev --merges --oneline \
+   git log origin/main origin/support/18.x origin/support/17.x --merges --oneline \
      --grep="Merge release/$(date +%Y.%m)\." -E
    ```
    Find the highest `N` used this month across all lines and use `N+1`. If none this month, `N=1`.
@@ -46,14 +46,14 @@ not a separate counter per line.
 
 5. **Create and check out the release branch** from the correct base:
    ```bash
-   git checkout -b release/<name> origin/main            # v18
+   git checkout -b release/<name> origin/main            # v19
+   git checkout -b release/<name> origin/support/18.x    # v18
    git checkout -b release/<name> origin/support/17.x    # v17
-   git checkout -b release/<name> origin/v19/dev         # v19
    ```
 
 6. **Bump `Directory.Packages.props`:** every `PackageVersion` for `Umbraco.Automate`, `.Core`, or
-   `.Testing` → range `[X.0.0, X.999.999)` where `X` is the target line's major version (18 or 17;
-   v19 follows the same rule, see "Releasing v19").
+   `.Testing` → range `[X.0.0, X.999.999)` where `X` is the target line's major version (19, 18 or 17;
+   v19 changes nothing, see "Releasing v19").
    NuGet resolves a range to its floor, so this is what pulls the stable `X.0.0` package rather than a
    prerelease. Floating `X.0.0-*` does NOT work here — it resolves to the highest *prerelease*, never
    the stable release. Leave the product-dependency range (`Umbraco.Forms.Core`) untouched — it is
@@ -69,11 +69,11 @@ not a separate counter per line.
 
 9. **Report next steps:**
    ```
-   ✓ Created release branch: release/2026.07.3
+   ✓ Created release branch: release/2026.12.3
    ✓ Bumped Directory.Packages.props + version.json to 18.0.0
 
    Next steps:
-   - Push: git push -u origin release/2026.07.3
+   - Push: git push -u origin release/2026.12.3
    - CI (azure-pipelines.yml, the shared Umbraco.Build template) runs on push: Build, SBOM and Test,
      then Prerelease pushes the package to MyGet, then Release waits for manual approval and pushes
      it to NuGet.org
@@ -84,9 +84,9 @@ not a separate counter per line.
 
 ## Releasing v19
 
-`v19/dev` already holds the stable values (floors `[19.0.0, 19.999.999)` including `Umbraco.Forms.Core`,
+`main` already holds the stable values (floors `[19.0.0, 19.999.999)` including `Umbraco.Forms.Core`,
 and the release version in `version.json`, `19.0.0` for the first release, `19.0.1` after the patch bump),
-so steps 6 and 7 change nothing. Follow steps 1-9 with `X` = 19, and commit with
+so steps 6 and 7 change nothing. The first v19 release is `19.0.0`, cut from `main` as `release/2026.12.1`. Follow steps 1-9 with `X` = 19, and commit with
 `git commit --allow-empty -m "build(deps): Release v19 against Umbraco.Automate <version>"`, where
 `<version>` is the `version.json` version. Without
 `--allow-empty` the commit fails, the release branch has no commit of its own, `/post-release-cleanup`'s
@@ -116,7 +116,7 @@ public build, the Prerelease stage pushes to MyGet, and the Release stage pushes
 the manual approval. NuGet.org lists it as a pre-release, so `dotnet add package` skips it unless
 `--prerelease` is passed. Steps 1-4 and 9 are the same. Steps 5-8 change as below:
 
-- **Base branch must exist.** If `origin/v19/dev` is missing, stop and ask: don't create it.
+- **Base branch must exist.** If `origin/main` or the line's `origin/support/N.x` is missing, stop and ask: don't create it.
 - **Automate range** → `[<floor>, 19.999.999)`, where `<floor>` is the Automate pre-release this
   build targets (e.g. `19.0.0-rc1`). It must exist on nuget.org: check that the version is listed there,
   not just on MyGet. It stays a pre-release floor until the stable move below.
@@ -127,9 +127,9 @@ the manual approval. NuGet.org lists it as a pre-release, so `dotnet add package
 - **The version must not already be published.** A `release/*` branch is a public build, so it
   produces exactly the `version.json` version (`release/*` is in `publicReleaseRefSpec`, so
   `19.0.0-rc1` stays `19.0.0-rc1`). Check both feeds first. After each pre-release,
-  `/post-release-cleanup` moves `version.json` on `v19/dev` to the next pre-release (`19.0.0-rc2`).
+  `/post-release-cleanup` moves `version.json` on `main` to the next pre-release (`19.0.0-rc2`).
 - Commit message: `build(deps): Release v19 pre-release <version> against Umbraco.Automate <floor>`.
-- **Empty diff.** For the first RC on a line, `v19/dev` already holds the rc values (floors
+- **Empty diff.** For the first RC on a line, the line's branch already holds the rc values (floors
   `[19.0.0-rc1, …)`, `version.json` `19.0.0-rc1`), so steps 6 and 7 change nothing and a plain commit
   fails with "nothing to commit". Commit with `git commit --allow-empty -m "<message above>"`. Without it the
   release branch has no commit of its own, `/post-release-cleanup`'s merge says "Already up to date", and

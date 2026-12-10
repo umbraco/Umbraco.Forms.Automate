@@ -5,7 +5,7 @@ trigger:
     include:
       - main
       - dev
-      - v19/dev
+      - support/*
       - release/*
       - hotfix/*
       - feature/*
@@ -15,7 +15,7 @@ pr:
     include:
       - main
       - dev
-      - v19/dev
+      - support/*
 
 resources:
   repositories:

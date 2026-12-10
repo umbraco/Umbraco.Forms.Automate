@@ -135,7 +135,7 @@ adds a named pipe (Windows) / Unix socket listener whose name is derived from th
 worktree folder name (`GetUniqueIdentifier()`, `Composers/NamedPipeListenerComposer.cs:100-145`), plus a
 `GET /site-address` endpoint that returns the resolved HTTPS URL as plain text. This exists so tooling can
 find/attach to a *specific* running worktree's demo instance without port-scanning — relevant because this
-repo keeps persistent worktrees under `.claude/worktrees/` (`support-17.x`, `v19-dev`, and ad-hoc feature worktrees).
+repo keeps persistent worktrees under `.claude/worktrees/` (`support-17.x`, `support-18.x`, and ad-hoc feature worktrees).
 This is dev-only infrastructure, not part of the shipped package.
 
 ## Style Guide
@@ -224,18 +224,20 @@ Forms-side bug, not something this package defends against.
 ## Teamwork / Workflow
 
 **Branch model** (shared across all `Umbraco.*.Automate` satellites):
-- `main` = the v18 line.
-- `v19/dev` = the v19 line (CMS 19.0.0, `version.json` `19.0.0`). Long-lived like `main` and
-  `support/17.x`: pushes to it build but never publish. Each release, starting with the stable `19.0.0`, is
-  cut from `v19/dev` as `release/YYYY.MM.N`, published from that branch to MyGet and NuGet.org, then merged
-  back into `v19/dev`. `main` is expected to become the v19 line (not decided yet).
-- `support/17.x` = previous CMS major line (v17), checked out as a persistent git worktree at
+- `main` = the v19 line (CMS 19, `net11.0`, `version.json` `19.0.0`). Decision 10-12-2026: the separate
+  v19 development branch is retired.
+- `support/18.x` = previous CMS major line (v18), checked out as a persistent git worktree at
+  `.claude/worktrees/support-18.x`.
+- `support/17.x` = the v17 line, checked out as a persistent git worktree at
   `.claude/worktrees/support-17.x`.
-- Releases are cut as `release/YYYY.MM.N` branches, where `N` is a single counter shared across **all**
-  lines (v18, v17, v19) for the month (e.g. `release/2026.07.1` for v18 and `release/2026.07.2` for v17 in
-  the same month — not independent per-line counters).
+- Each release is cut from its own line as `release/YYYY.MM.N`, published from that branch to MyGet and
+  NuGet.org, then merged back into the same line. `N` is a single counter shared across **all** lines
+  (v19, v18, v17) for the month (e.g. `release/2026.12.1` for v19 and `release/2026.12.2` for v18 in
+  the same month — not independent per-line counters). The first v19 release, `19.0.0`, is cut from `main`.
+- GitHub "Latest" release: `main` (v19) is Latest. Releases off `support/18.x` and `support/17.x` always
+  pass `--latest=false`.
 
-**PRs**: `azure-pipelines.yml` triggers PR validation only against `main`, `dev` and `v19/dev` (there's no `dev`
+**PRs**: `azure-pipelines.yml` triggers PR validation only against `main`, `dev` and `support/*` (there's no `dev`
 branch currently checked out locally, but the trigger config includes it — likely vestigial from a shared
 template; don't be surprised if `dev` doesn't exist). Recent history shows small, single-purpose PRs
 merged via GitHub PR (`Merge pull request #9 from umbraco/feature/dynamic-form-fields`, etc.), with fix
@@ -244,7 +246,7 @@ branches following `fix/<short-description>` and backport branches following
 concrete example this pattern came from.
 
 **CI** (`azure-pipelines.yml`, which extends `devops/templates/azure-pipelines-template.yml` from the
-shared `umbraco/Umbraco.Build` repo): triggers on push to `main`, `dev`, `v19/dev`, `release/*`,
+shared `umbraco/Umbraco.Build` repo): triggers on push to `main`, `dev`, `support/*`, `release/*`,
 `hotfix/*`, `feature/*`. Stages — `BuildAndPack` (restore, build with Nerdbank.GitVersioning stamping the version,
 pack, publish the `.nupkg` + full source tree as pipeline artifacts) and `Test` (downloads the
 `build_output` artifact, runs `dotnet test`), plus `GenerateSBOM` on `release/*`/`hotfix/*` only:
@@ -255,43 +257,44 @@ another branch without uploading.
 **Publishing** happens on `release/*` and `hotfix/*` builds only: `Prerelease` pushes the package to the
 MyGet pre-releases feed, then `Release` pushes it to NuGet.org after someone approves "Wait for manual
 approval" in the run (no `release_environment` is set, so the approval is a manual-validation task in
-the run). A v19 release takes the same path, so it lands on both feeds. Every other branch skips both —
+the run). Every release line takes the same path, so each lands on both feeds. Every other branch skips both —
 `main` is a public release in `version.json` too, so `azure-pipelines.yml` gates them by branch rather than
-leaving the template's `auto`. That includes `v19/dev`: it builds but never publishes. The queue-time
+leaving the template's `auto`. That includes `main` and `support/*`: they build but never publish. The queue-time
 **Prerelease to MyGet** / **Release to NuGet.org** parameters override this (e.g. `nightly` pushes a
 `main` build to the MyGet nightly feed). `github_release_connection` isn't set, so the pipeline creates no
 GitHub Release; `/post-release-cleanup` does.
 
 **Release process** — two Claude Code skills automate the mechanics precisely; read them rather than this
 summary for exact commands:
-- `.claude/skills/release-management/SKILL.md` — cuts a `release/YYYY.MM.N` branch from `main`,
-  `support/17.x` or `v19/dev`, bumps `Directory.Packages.props`'s `Umbraco.Automate*` ranges and
-  `version.json` to the target major's stable floor (`[X.0.0, X.999.999)`). For v19 it cuts from `v19/dev`,
+- `.claude/skills/release-management/SKILL.md` — cuts a `release/YYYY.MM.N` branch from `main` (v19),
+  `support/18.x` or `support/17.x`, bumps `Directory.Packages.props`'s `Umbraco.Automate*` ranges and
+  `version.json` to the target major's stable floor (`[X.0.0, X.999.999)`). For v19 it cuts from `main`,
   which already holds the stable values, so the release commit is empty (`--allow-empty`). It keeps a
   pre-release path (`-rcN`) for a future major. It leaves the `Umbraco.Forms.Core` range alone.
 - `.claude/skills/post-release-cleanup/SKILL.md` — run only after the release build has published to
   MyGet and NuGet.org. Wait for the NuGet.org push and keep the release branch until then: a later pack
   from the tag would be a non-public version. If the 3-day approval times out, re-queue the release branch with Prerelease
-  to MyGet = `skip` and Release to NuGet.org = `public`. Merges `--no-ff` back into the release's own line (`v19/dev` for v19, never
-  `main`), tags `release-<version>` (e.g. `release-19.0.0`), creates a GitHub Release via
-  `gh release create <tag> --target <branch> --generate-notes` (plus `--prerelease` for an `-rcN`, and
-  the stable `19.0.0` is marked Latest; `--latest=false` for releases off `support/17.x`, and off `main` once 19.0.0 is out), bumps `version.json` on the target branch (patch
+  to MyGet = `skip` and Release to NuGet.org = `public`. Merges `--no-ff` back into the release's own line (`main` for v19,
+  `support/18.x` for v18, `support/17.x` for v17), tags `release-<version>` (e.g. `release-19.0.0`), creates a
+  GitHub Release via `gh release create <tag> --target <branch> --generate-notes` (plus `--prerelease` for
+  an `-rcN`; `main` releases are Latest, `support/18.x` and `support/17.x` releases always pass
+  `--latest=false`), bumps `version.json` on the target branch (patch
   bump after a stable release, e.g. `19.0.0` → `19.0.1`), and deletes the release branch (local + remote).
-  Never delete `v19/dev`. `v19/dev` isn't in `publicReleaseRefSpec`, so its builds pack as a
-  `--preview.*` version (read `PackageVersion`, not NBGV's `NuGetPackageVersion`). A `release/*` build packs
-  the bare `version.json` version.
+  Never delete `main` or a `support/*` branch. `main` is in `publicReleaseRefSpec`, so its builds pack the
+  bare `version.json` version; `support/*` isn't, so those builds pack as a `--preview.*` version (read
+  `PackageVersion`, not NBGV's `NuGetPackageVersion`). A `release/*` build packs the bare `version.json` version.
 
-**Package versioning mechanics:** on `v19/dev`, `Directory.Packages.props` pins `Umbraco.Automate.Core`/
+**Package versioning mechanics:** on `main`, `Directory.Packages.props` pins `Umbraco.Automate.Core`/
 `.Testing` and `Umbraco.Forms.Core` to the stable `[19.0.0, 19.999.999)`, and `version.json` is `19.0.0`.
 NuGet resolves a range to its floor, so the range pulls the floor
 version rather than a nightly (a floating `X.0.0-*` would resolve to the highest prerelease, which is why
 release-management writes an explicit range). `Umbraco.Forms.Core` is the product package: its range is
 managed by hand and release-management doesn't touch it.
 
-**NuGet sources** (`nuget.config`) on `v19/dev`: nuget.org only. The CMS, Forms and Automate 19.0.0
+**NuGet sources** (`nuget.config`) on `main`: nuget.org only. The CMS, Forms and Automate 19.0.0
 packages are all on nuget.org. The `<clear />` at the top of
 `<packageSourceMapping>` stops NuGet merging mappings from a parent config, such as another line's checkout
-holding this worktree under `.claude/worktrees`. `main` and `support/17.x` keep their own `nuget.config`,
+holding this worktree under `.claude/worktrees`. `support/18.x` and `support/17.x` keep their own `nuget.config`,
 so check the file on the branch you're on.
 
 ## Edge Cases
@@ -308,9 +311,9 @@ so check the file on the branch you're on.
   `Url`, not `URL`) or it will silently break the binding-expression picker's advertised key vs. the
   runtime payload's actual key.**
 - This fix had to be **backported** to v17 as `backport/ip-field-alias-17` (still visible as a remote
-  branch) — a reminder that CMS-version-specific behavior/bug fixes discovered on `main` (v18) generally
-  need a matching fix cherry-picked into `support/17.x`, even though the two lines otherwise diverge only
-  in dependency version ranges.
+  branch) — a reminder that CMS-version-specific behavior/bug fixes discovered on `main` (v19) generally
+  need a matching fix ported to `support/18.x` and `support/17.x` where it applies, even though the lines
+  otherwise diverge mainly in dependency version ranges (and target framework).
 - **`FormRecordTriggerSettings.FormIds` must stay a collection.** It was originally a `string`, which made
   Automate Core's `SingleValueArrayConverterFactory` throw on any selection of two or more forms — and
   because trigger settings are resolved on the dispatch path, that one automation's exception stopped
@@ -324,7 +327,7 @@ so check the file on the branch you're on.
   (`demo/Directory.Packages.props: ManagePackageVersionsCentrally=false`) and disables package validation
   (`demo/Directory.Build.props: EnablePackageValidation=false`) — its own `.csproj` pins concrete versions
   directly, including `Umbraco.Cms` `19.0.0`, `Umbraco.Forms` `19.0.0`, `Clean` `19.0.0-rc04` and
-  `Umbraco.Automate` as the range `[19.0.0, 19.999.999)` on `v19/dev` (`main` floats `18.0.0-*`). It is a
+  `Umbraco.Automate` as the range `[19.0.0, 19.999.999)` on `main` (`support/18.x` floats `18.0.0-*`). It is a
   range, not a floating nightly: the range resolves to the floor, which keeps release builds reproducible.
   Every demo build regenerates the `appsettings-schema*.json` and `umbraco-package-schema.json` files in
   `demo/Umbraco.Forms.Automate.DemoSite/`. They are gitignored and untracked, as in the CMS template, so a
@@ -342,8 +345,8 @@ so check the file on the branch you're on.
 - Don't add a composer registration for a new trigger/action class itself — only for genuinely new shared
   services those classes depend on (see **Architecture** → Composition root).
 - When running tests or the demo site locally, be aware of the persistent worktrees at
-  `.claude/worktrees/support-17.x` (and possibly other feature worktrees) — confirm which checkout you're
-  actually in before assuming `main`-line (v18) dependency versions apply.
+  `.claude/worktrees/support-17.x` and `.claude/worktrees/support-18.x` (and possibly other feature worktrees) — confirm which checkout you're
+  actually in before assuming `main`-line (v19) dependency versions apply.
 - Do not touch `Directory.Packages.props`'s `Umbraco.Automate*`/`Umbraco.Forms.Core` version ranges or
   `version.json` outside of the release-management skill's workflow — those are release-process state, not
   everyday dependency bumps.
