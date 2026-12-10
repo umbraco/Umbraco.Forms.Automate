@@ -95,16 +95,14 @@ Check that the `version.json` version isn't already published on either feed fir
 `nuget.config`, which lists nuget.org only.
 
 **Release to MyGet first, then NuGet.org (decision 09-12-2026).** Push to MyGet as soon as the release is
-ready. Approve "Wait for manual approval" (the NuGet.org push) only once the `Umbraco.Cms`, `Umbraco.Forms`
-and `Umbraco.Automate` versions this package needs are all listed on nuget.org. Until then a plain
-`dotnet add package Umbraco.Forms.Automate` fails with NU1102 for consumers. For 19.0.0 they are listed (checked 10-12-2026).
+ready, then approve "Wait for manual approval" (the NuGet.org push). With a stable floor the release build
+only restores once `Umbraco.Cms`, `Umbraco.Forms` and `Umbraco.Automate` are on nuget.org, so no separate check is needed.
 
 The approval job times out after 3 days (`timeoutInMinutes: 4320`, `onTimeout: 'reject'`, in
 Umbraco.Build `devops/stages/release.yml`), which rejects the Release stage. If that happens, or you
 reject it, don't re-queue with the defaults: that pushes the version to MyGet a second time. Queue a new run
 on the same `release/YYYY.MM.N` branch with **Prerelease to MyGet** = `skip` and **Release to NuGet.org**
-= `public` (parameters `prerelease` and `release` in `azure-pipelines.yml`), then approve once the three
-packages are on nuget.org.
+= `public` (parameters `prerelease` and `release` in `azure-pipelines.yml`), then approve.
 
 **Cleanup waits.** Keep the `release/YYYY.MM.N` branch until the version is on NuGet.org, and run
 `/post-release-cleanup` only then. A later pack from the tag would be a non-public version (tags aren't in

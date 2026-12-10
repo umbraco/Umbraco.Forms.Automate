@@ -275,7 +275,7 @@ summary for exact commands:
   to MyGet = `skip` and Release to NuGet.org = `public`. Merges `--no-ff` back into the release's own line (`v19/dev` for v19, never
   `main`), tags `release-<version>` (e.g. `release-19.0.0`), creates a GitHub Release via
   `gh release create <tag> --target <branch> --generate-notes` (plus `--prerelease` for an `-rcN`, and
-  the stable `19.0.0` is marked Latest; `--latest=false` for releases off `main` and `support/17.x`), bumps `version.json` on the target branch (patch
+  the stable `19.0.0` is marked Latest; `--latest=false` for releases off `support/17.x`, and off `main` once 19.0.0 is out), bumps `version.json` on the target branch (patch
   bump after a stable release, e.g. `19.0.0` → `19.0.1`), and deletes the release branch (local + remote).
   Never delete `v19/dev`. `v19/dev` isn't in `publicReleaseRefSpec`, so its builds pack as a
   `--preview.*` version (read `PackageVersion`, not NBGV's `NuGetPackageVersion`). A `release/*` build packs
@@ -289,7 +289,7 @@ release-management writes an explicit range). `Umbraco.Forms.Core` is the produc
 managed by hand and release-management doesn't touch it.
 
 **NuGet sources** (`nuget.config`) on `v19/dev`: nuget.org only. The CMS, Forms and Automate 19.0.0
-packages are all on nuget.org, so the temporary MyGet source is gone. The `<clear />` at the top of
+packages are all on nuget.org. The `<clear />` at the top of
 `<packageSourceMapping>` stops NuGet merging mappings from a parent config, such as another line's checkout
 holding this worktree under `.claude/worktrees`. `main` and `support/17.x` keep their own `nuget.config`,
 so check the file on the branch you're on.
@@ -326,12 +326,10 @@ so check the file on the branch you're on.
   directly, including `Umbraco.Cms` `19.0.0`, `Umbraco.Forms` `19.0.0`, `Clean` `19.0.0-rc04` and
   `Umbraco.Automate` as the range `[19.0.0, 19.999.999)` on `v19/dev` (`main` floats `18.0.0-*`). It is a
   range, not a floating nightly: the range resolves to the floor, which keeps release builds reproducible.
-  Every demo build rewrites the tracked `appsettings-schema.json`, `appsettings-schema.Umbraco.Cms.json`,
-  `appsettings-schema.Umbraco.Forms.json`, `appsettings-schema.Umbraco.Licenses.json` and
-  `umbraco-package-schema.json` in `demo/Umbraco.Forms.Automate.DemoSite/`; revert them with
-  `git checkout --` unless a change is intended. The v19 build also generates two untracked files,
-  `appsettings-schema.Umbraco.Automate.json` and `appsettings-schema.Umbraco.Cms.Search.Examine.json`; delete
-  them rather than committing them.
+  Every demo build regenerates the `appsettings-schema*.json` and `umbraco-package-schema.json` files in
+  `demo/Umbraco.Forms.Automate.DemoSite/`. They are gitignored and untracked, as in the CMS template, so a
+  build leaves `git status` clean. Clean's `Views/Components/Pagination/Default.cshtml` is also rewritten on
+  build; it is committed at the installed Clean version (`19.0.0-rc04`), so commit it again after a Clean bump.
 
 ## Agentic Workflow
 
