@@ -340,8 +340,9 @@ so check the file on the branch you're on.
   (`demo/Directory.Packages.props: ManagePackageVersionsCentrally=false`) and disables package validation
   (`demo/Directory.Build.props: EnablePackageValidation=false`) — its own `.csproj` pins concrete versions
   directly, including `Umbraco.Cms` `19.0.0`, `Umbraco.Forms` `19.0.0`, `Clean` `19.0.0-rc04` and
-  `Umbraco.Automate` as the range `[19.0.0, 19.999.999)` on `main` (`support/18.x` floats `18.0.0-*`). It is a
-  range, not a floating nightly: the range resolves to the floor, which keeps release builds reproducible.
+  `Umbraco.Automate` floating as `19.*-*` (the newest 19.x including prereleases; `support/18.x` floats `18.*-*`). It is
+  floating so the demo runs the newest Automate build of its major, unlike the root pinned range.
+  Because the demo floats Automate, raise its own `Umbraco.Cms` pin when a newer Automate needs a higher CMS, or restore mixes CMS versions without a warning.
   Every demo build regenerates the `appsettings-schema*.json` and `umbraco-package-schema.json` files in
   `demo/Umbraco.Forms.Automate.DemoSite/`. They are gitignored and untracked, as in the CMS template, so a
   build leaves `git status` clean. Clean's `Views/Components/Pagination/Default.cshtml` is also rewritten on
