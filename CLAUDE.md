@@ -326,12 +326,10 @@ so check the file on the branch you're on.
   directly, including `Umbraco.Cms` `19.0.0`, `Umbraco.Forms` `19.0.0`, `Clean` `19.0.0-rc04` and
   `Umbraco.Automate` as the range `[19.0.0, 19.999.999)` on `v19/dev` (`main` floats `18.0.0-*`). It is a
   range, not a floating nightly: the range resolves to the floor, which keeps release builds reproducible.
-  Every demo build rewrites the tracked `appsettings-schema.json`, `appsettings-schema.Umbraco.Cms.json`,
-  `appsettings-schema.Umbraco.Forms.json`, `appsettings-schema.Umbraco.Licenses.json` and
-  `umbraco-package-schema.json` in `demo/Umbraco.Forms.Automate.DemoSite/`; revert them with
-  `git checkout --` unless a change is intended. The v19 build also generates two untracked files,
-  `appsettings-schema.Umbraco.Automate.json` and `appsettings-schema.Umbraco.Cms.Search.Examine.json`; delete
-  them rather than committing them.
+  Every demo build regenerates the `appsettings-schema*.json` and `umbraco-package-schema.json` files in
+  `demo/Umbraco.Forms.Automate.DemoSite/`. They are gitignored and untracked, as in the CMS template, so a
+  build leaves `git status` clean. Clean's `Views/Components/Pagination/Default.cshtml` is also rewritten on
+  build; it is committed at the installed Clean version (`19.0.0-rc04`), so commit it again after a Clean bump.
 
 ## Agentic Workflow
 
