@@ -12,17 +12,18 @@ so there is no version-bump analysis, cascade, or manifest generation to do.
 
 ## Branch model
 
-- `main` = current CMS major line (**v18**)
-- `support/17.x` = previous CMS major line (**v17**)
+- `main` = the **v19** line (released from `main`'s own checkout)
+- `support/18.x` = the **v18** line
+- `support/17.x` = the **v17** line, the line this branch carries
 
-Releases are cut as `release/YYYY.MM.N` branches. `N` is a single counter shared across **both** lines
-in a given month (e.g. `release/2026.07.1` for v18, `release/2026.07.2` for v17 in the same month) —
+Releases are cut as `release/YYYY.MM.N` branches. `N` is a single counter shared across **all** lines
+in a given month (e.g. `release/2026.12.1` for v19, `release/2026.12.2` for v18 in the same month) —
 not a separate counter per line.
 
 ## Workflow
 
 1. **Ask which line to release** using AskUserQuestion:
-   - v18 (from `main`)
+   - v18 (from `support/18.x`)
    - v17 (from `support/17.x`)
 
 2. **Fetch latest state:**
@@ -32,18 +33,18 @@ not a separate counter per line.
 
 3. **Determine the next release number for the current month.** Release branches are deleted after
    merge-back (see `/post-release-cleanup`), so there is no live `release/*` branch or date-based tag
-   to list. Instead scan merge commit messages on both lines for this month's releases:
+   to list. Instead scan merge commit messages on all lines for this month's releases:
    ```bash
-   git log origin/main origin/support/17.x --merges --oneline \
+   git log origin/main origin/support/18.x origin/support/17.x --merges --oneline \
      --grep="Merge release/$(date +%Y.%m)\." -E
    ```
-   Find the highest `N` used this month across both lines and use `N+1`. If none this month, `N=1`.
+   Find the highest `N` used this month across all lines and use `N+1`. If none this month, `N=1`.
 
 4. **Confirm the branch name** with the user (default: computed name, e.g. `release/2026.07.3`).
 
 5. **Create and check out the release branch** from the correct base:
    ```bash
-   git checkout -b release/<name> origin/main            # v18
+   git checkout -b release/<name> origin/support/18.x    # v18
    git checkout -b release/<name> origin/support/17.x    # v17
    ```
 
@@ -65,7 +66,7 @@ not a separate counter per line.
 9. **Report next steps:**
    ```
    ✓ Created release branch: release/2026.07.3
-   ✓ Bumped Directory.Packages.props + version.json to 18.0.0
+   ✓ Bumped Directory.Packages.props + version.json to 17.0.0
 
    Next steps:
    - Push: git push -u origin release/2026.07.3
