@@ -265,8 +265,8 @@ summary for exact commands:
 
 `nuget.config` sources nuget.org + the Umbraco Nightly and Umbraco Prereleases MyGet feeds, with package
 source mapping restricting `Umbraco*` packages to the Umbraco feeds specifically
-(`nuget.config:9-23`) — this is how this branch normally resolves `Umbraco.Automate.Core`'s floating
-`17.0.0-*`/nightly version outside of a release branch.
+(`nuget.config:9-23`) — this is how this branch resolves `Umbraco.Automate.Core`: the root range
+`[17.0.0, 17.999.999)` (`Directory.Packages.props:15`) resolves to its floor, `17.0.0`.
 
 ## Edge Cases
 
@@ -297,9 +297,11 @@ source mapping restricting `Umbraco*` packages to the Umbraco feeds specifically
 - The demo site (`demo/`) deliberately opts *out* of central package management
   (`demo/Directory.Packages.props: ManagePackageVersionsCentrally=false`) and disables package validation
   (`demo/Directory.Build.props: EnablePackageValidation=false`) — its own `.csproj` pins concrete versions
-  directly, including a **floating prerelease** `Umbraco.Automate` (`17.0.0-*`), unlike the root
+  directly, including a **floating prerelease** `Umbraco.Automate` (`17.*-*`), unlike the root
   `Directory.Packages.props`'s stable-range approach used for the shipped package. This is intentional: the
-  demo needs to run against whatever the latest Automate nightly is, not a pinned release range. Building
+  demo needs to run against whatever the latest Automate nightly is, not a pinned release range.
+  Because the demo floats Automate, raise its own `Umbraco.Cms` pin when a newer Automate needs a higher CMS, or restore mixes CMS versions without a warning.
+  Building
   the demo site can regenerate an untracked `appsettings-schema*.json` file
   (`demo/Umbraco.Forms.Automate.DemoSite/appsettings-schema*.json`) — leave it uncommitted if you notice it
   dirty in `git status`.
