@@ -13,7 +13,10 @@ namespace Umbraco.Forms.Automate.Actions;
 /// <remarks>
 /// Automate runs actions as the workspace's service account, so the Forms permission checks below
 /// apply to that account in the same way the backoffice applies them to a signed-in user: it needs
-/// the "Delete entries" permission and access to the form.
+/// the "Delete entries" permission and access to the form. Forms only checks the permission it has
+/// stored for the account (or, when Forms manages security with user groups, for its user groups), so a
+/// new service account must be granted it (Forms > Security, or a user group) before this action can
+/// delete anything.
 /// </remarks>
 [Action("umbracoForms.deleteEntry", "Delete Form Entry",
     Description = "Permanently deletes a form entry.",
@@ -75,7 +78,7 @@ public sealed class DeleteEntryAction : ActionBase<DeleteEntrySettings, DeleteEn
         if (!_formsSecurity.CanCurrentUserDeleteEntries())
         {
             return ActionResult.Failed(
-                new UnauthorizedAccessException("The automation's service account does not have the Forms \"Delete entries\" permission."),
+                new UnauthorizedAccessException("The automation's service account does not have the Forms \"Delete entries\" permission. Open the service account under Forms > Security and turn on \"Delete entries\", or, if Forms manages security with user groups, turn it on for one of the account's user groups."),
                 StepRunErrorCategory.Authentication);
         }
 

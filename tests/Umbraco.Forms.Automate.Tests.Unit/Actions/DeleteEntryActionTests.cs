@@ -79,6 +79,7 @@ public class DeleteEntryActionTests
 
         result.Status.ShouldBe(ActionResultStatus.Failed);
         result.ErrorCategory.ShouldBe(StepRunErrorCategory.Authentication);
+        result.Exception!.Message.ShouldContain("Forms > Security");
         _formService.Verify(s => s.Get(It.IsAny<Guid>()), Times.Never);
         _recordService.VerifyNoOtherCalls();
     }
